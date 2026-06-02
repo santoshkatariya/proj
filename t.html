@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+  <title>Problem Marketplace - Global Command Center</title>
+  <link href="https://fonts.googleapis.com" rel="preconnect" />
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=DM+Sans:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+  <link crossorigin="" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+
+  <!-- Framer Motion CDN (vanilla) -->
+  <script src="https://cdn.jsdelivr.net/npm/framer-motion@11/dist/framer-motion.js"></script>
+
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "surface": "#080d1c",
+            "background": "#080d1c",
+            "surface-container": "#111827",
+            "surface-container-low": "#0e1420",
+            "surface-container-lowest": "#040710",
+            "surface-container-high": "#1a2035",
+            "surface-container-highest": "#232840",
+            "surface-bright": "#2a2f45",
+            "surface-variant": "#1e2438",
+            "on-surface": "#e2e5ff",
+            "on-background": "#e2e5ff",
+            "on-surface-variant": "#8fa5b5",
+            "primary": "#00f5ff",
+            "primary-fixed": "#63f7ff",
+            "primary-container": "#00f5ff",
+            "on-primary": "#001f20",
+            "secondary": "#ff6b35",
+            "secondary-container": "#ff6b35",
+            "on-secondary": "#5d1900",
+            "tertiary": "#c8b8ff",
+            "tertiary-container": "#d8caff",
+            "error": "#ff6b6b",
+            "error-container": "#7a0010",
+            "outline": "#3d5060",
+            "outline-variant": "#2a3a48",
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* ── Design Tokens ── */
+    :root {
+      --cyan:        #00f5ff;
+      --cyan-dim:    rgba(0,245,255,0.15);
+      --cyan-glow:   rgba(0,245,255,0.4);
+      --orange:      #ff6b35;
+      --orange-dim:  rgba(255,107,53,0.15);
+      --orange-glow: rgba(255,107,53,0.4);
+      --gold:        #ffd700;
+      --surface:     #080d1c;
+      --glass-bg:    rgba(8,13,28,0.65);
+      --glass-border:rgba(0,245,255,0.18);
+      --radius:      8px;
+      --radius-lg:   14px;
+      --t-fast:      150ms;
+      --t-mid:       250ms;
+      --t-slow:      400ms;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--surface);
+      color: #e2e5ff;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      overflow-x: hidden;
+      cursor: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection { background: rgba(0,245,255,0.25); color: var(--cyan); }
+
+    /* ── Custom Cursor ── */
+    #cursor-ring {
+      position: fixed; top: 0; left: 0;
+      width: 36px; height: 36px;
+      border: 1.5px solid var(--cyan);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%,-50%);
+      transition: width var(--t-fast), height var(--t-fast), border-color var(--t-fast), background var(--t-fast);
+      box-shadow: 0 0 12px var(--cyan-glow), inset 0 0 8px rgba(0,245,255,0.08);
+      mix-blend-mode: screen;
+    }
+    #cursor-dot {
+      position: fixed; top: 0; left: 0;
+      width: 5px; height: 5px;
+      background: var(--orange);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10000;
+      transform: translate(-50%,-50%);
+      box-shadow: 0 0 8px var(--orange);
+      transition: transform var(--t-fast);
+    }
+    body.cursor-hover #cursor-ring {
+      width: 52px; height: 52px;
+      background: rgba(0,245,255,0.06);
+      border-color: var(--orange);
+      box-shadow: 0 0 18px var(--orange-glow);
+    }
+    body.cursor-hover #cursor-dot { transform: translate(-50%,-50%) scale(0); }
+
+    /* ── Glassmorphism ── */
+    .glass {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    /* ── Glow helpers ── */
+    .glow-cyan  { box-shadow: 0 0 0 0 transparent; transition: box-shadow var(--t-mid), border-color var(--t-mid); }
+    .glow-cyan:hover  { box-shadow: 0 0 22px var(--cyan-glow); border-color: var(--cyan)!important; }
+    .glow-orange:hover { box-shadow: 0 0 22px var(--orange-glow); border-color: var(--orange)!important; }
+
+    /* ── Scan-line overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,245,255,0.012) 2px, rgba(0,245,255,0.012) 4px);
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* ── Noise grain ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: .4;
+    }
+
+    /* ── Nav ── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 500;
+      height: 72px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 clamp(20px,4vw,64px);
+      background: rgba(8,13,28,0.75);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(0,245,255,0.12);
+    }
+    .nav-logo {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(16px,2.2vw,24px);
+      font-weight: 900;
+      color: var(--cyan);
+      letter-spacing: .12em;
+      text-shadow: 0 0 18px rgba(0,245,255,0.7);
+    }
+    .nav-links { display: flex; align-items: center; gap: 32px; }
+    .nav-link {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      color: #8fa5b5;
+      text-transform: uppercase;
+      transition: color var(--t-mid);
+      position: relative;
+      cursor: pointer;
+    }
+    .nav-link::after {
+      content: '';
+      position: absolute; bottom: -3px; left: 0;
+      width: 0; height: 1px;
+      background: var(--cyan);
+      transition: width var(--t-mid);
+      box-shadow: 0 0 6px var(--cyan);
+    }
+    .nav-link:hover { color: var(--cyan); }
+    .nav-link:hover::after { width: 100%; }
+    .nav-link.active { color: var(--cyan); text-shadow: 0 0 10px rgba(0,245,255,0.6); }
+    .nav-link.active::after { width: 100%; }
+
+    .btn-nav {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      border: 1px solid var(--cyan);
+      padding: 9px 20px;
+      border-radius: 4px;
+      background: transparent;
+      cursor: pointer;
+      transition: background var(--t-mid), box-shadow var(--t-mid);
+    }
+    .btn-nav:hover { background: rgba(0,245,255,0.1); box-shadow: 0 0 20px var(--cyan-glow); }
+
+    /* hamburger */
+    .hamburger { display: none; flex-direction: column; gap: 5px; background: none; border: none; cursor: pointer; padding: 6px; }
+    .hamburger span { display: block; width: 22px; height: 1.5px; background: var(--cyan); }
+    .mobile-nav {
+      display: none; position: fixed; inset: 0;
+      background: rgba(8,13,28,0.97); z-index: 490;
+      flex-direction: column; align-items: center; justify-content: center; gap: 36px;
+    }
+    .mobile-nav.open { display: flex; }
+    .mobile-nav-link {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem; color: var(--cyan); letter-spacing: .1em; cursor: pointer;
+    }
+    .mobile-close { position: absolute; top: 20px; right: 24px; background: none; border: none; color: #8fa5b5; font-size: 2rem; cursor: pointer; }
+
+    /* ── Hero ── */
+    .hero {
+      min-height: 100svh;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; overflow: hidden; padding-top: 72px;
+    }
+    #hero-canvas { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+    /* hero grid lines */
+    .hero::before {
+      content: '';
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,245,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,245,255,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      z-index: 1; pointer-events: none;
+    }
+    .hero-vignette {
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse 80% 80% at 50% 50%, transparent 40%, rgba(8,13,28,0.9) 100%);
+      z-index: 2; pointer-events: none;
+    }
+
+    .hero-content {
+      position: relative; z-index: 10;
+      text-align: center;
+      padding: 0 clamp(20px,5vw,80px);
+      max-width: 900px;
+    }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+      color: var(--orange);
+      border: 1px solid rgba(255,107,53,0.35);
+      background: rgba(255,107,53,0.08);
+      padding: 6px 16px; border-radius: 40px;
+      margin-bottom: 28px;
+    }
+    .hero-badge-dot { width: 6px; height: 6px; background: var(--orange); border-radius: 50%; animation: pulse-dot 2s ease-in-out infinite; }
+
+    @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.5)} }
+
+    .hero-h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(32px, 6vw, 64px);
+      font-weight: 900;
+      color: var(--cyan);
+      line-height: 1.1;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      text-shadow: 0 0 40px rgba(0,245,255,0.5);
+      margin-bottom: 24px;
+    }
+    .hero-h1 span { color: var(--orange); text-shadow: 0 0 30px rgba(255,107,53,0.5); }
+
+    .hero-sub {
+      font-size: clamp(15px,1.8vw,18px);
+      color: #8fa5b5;
+      max-width: 560px;
+      margin: 0 auto 40px;
+      line-height: 1.8;
+    }
+
+    .hero-cta { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+
+    .btn-primary {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--cyan);
+      border: 1px solid var(--cyan);
+      background: rgba(0,245,255,0.08);
+      padding: 14px 28px; border-radius: 4px;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      transition: background var(--t-mid), box-shadow var(--t-mid);
+      min-height: 48px;
+    }
+    .btn-primary:hover { background: rgba(0,245,255,0.18); box-shadow: 0 0 28px var(--cyan-glow); }
+
+    .btn-secondary {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--orange);
+      border: 1px solid rgba(255,107,53,0.5);
+      background: transparent;
+      padding: 14px 28px; border-radius: 4px;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      transition: background var(--t-mid), box-shadow var(--t-mid);
+      min-height: 48px;
+    }
+    .btn-secondary:hover { background: rgba(255,107,53,0.1); box-shadow: 0 0 28px var(--orange-glow); }
+
+    /* scroll indicator */
+    .scroll-indicator {
+      position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%);
+      z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .scroll-indicator span {
+      font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: .12em;
+      color: rgba(0,245,255,0.4); text-transform: uppercase;
+    }
+    .scroll-line { width: 1px; height: 40px; background: linear-gradient(to bottom, var(--cyan), transparent); animation: scroll-drop 2s ease-in-out infinite; }
+    @keyframes scroll-drop { 0%{opacity:0;transform:scaleY(0);transform-origin:top} 50%{opacity:1;transform:scaleY(1)} 100%{opacity:0;transform:scaleY(0);transform-origin:bottom} }
+
+    /* ── Stats Bar ── */
+    .stats-bar {
+      background: rgba(8,13,28,0.7);
+      border-top: 1px solid rgba(0,245,255,0.1);
+      border-bottom: 1px solid rgba(0,245,255,0.1);
+      backdrop-filter: blur(12px);
+      padding: 36px 0; position: relative; z-index: 20;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 0; }
+    .stat-item {
+      text-align: center; padding: 0 24px;
+      border-right: 1px solid rgba(0,245,255,0.1);
+    }
+    .stat-item:last-child { border-right: none; }
+    .stat-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+      color: #8fa5b5; margin-bottom: 10px;
+    }
+    .stat-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(26px,3vw,38px); font-weight: 900;
+      color: var(--cyan);
+      text-shadow: 0 0 16px rgba(0,245,255,0.5);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.orange { color: var(--orange); text-shadow: 0 0 16px var(--orange-glow); }
+    .stat-value.gold { color: var(--gold); text-shadow: 0 0 16px rgba(255,215,0,.4); }
+
+    /* ── Protocol Section ── */
+    .section { padding: clamp(60px,8vw,100px) clamp(20px,5vw,64px); position: relative; z-index: 20; max-width: 1440px; margin: 0 auto; }
+    .section-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(20px,2.5vw,28px); font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+      color: var(--cyan); text-align: center; margin-bottom: 16px;
+      text-shadow: 0 0 20px rgba(0,245,255,0.4);
+    }
+    .section-sub {
+      text-align: center; color: #8fa5b5; font-size: 15px; max-width: 480px; margin: 0 auto 56px;
+    }
+
+    .protocol-grid {
+      display: flex; flex-direction: row; gap: 0; align-items: stretch;
+      position: relative;
+    }
+    .protocol-grid::before {
+      content: '';
+      position: absolute; top: 50%; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--orange), var(--cyan), transparent);
+      opacity: .2; z-index: 0;
+    }
+
+    .protocol-step {
+      flex: 1; position: relative; z-index: 1;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      padding: 28px 20px; text-align: center;
+      transition: border-color var(--t-mid), box-shadow var(--t-mid), transform var(--t-mid);
+      cursor: default;
+    }
+    .protocol-step:not(:last-child) { border-right: none; }
+    .protocol-step:first-child { border-radius: 8px 0 0 8px; }
+    .protocol-step:last-child { border-radius: 0 8px 8px 0; border-color: rgba(255,107,53,0.35); }
+    .protocol-step:hover { transform: translateY(-6px); box-shadow: 0 16px 40px rgba(0,245,255,0.12); border-color: var(--cyan)!important; z-index: 2; }
+    .protocol-step:last-child:hover { border-color: var(--orange)!important; box-shadow: 0 16px 40px var(--orange-dim); }
+
+    .step-num {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(0,245,255,0.1); border: 1px solid var(--cyan);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 16px;
+      font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700;
+      color: var(--cyan);
+      box-shadow: 0 0 14px rgba(0,245,255,0.3);
+    }
+    .protocol-step:last-child .step-num { border-color: var(--orange); color: var(--orange); background: rgba(255,107,53,0.1); box-shadow: 0 0 14px var(--orange-dim); }
+    .step-title { font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--cyan); margin-bottom: 8px; }
+    .protocol-step:last-child .step-title { color: var(--orange); }
+    .step-desc { font-size: 13px; color: #8fa5b5; line-height: 1.6; }
+
+    /* ── Market Grid ── */
+    .market-section { background: rgba(8,13,28,0.4); }
+    .market-header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      border-bottom: 1px solid rgba(0,245,255,0.1);
+      padding-bottom: 20px; margin-bottom: 36px;
+      flex-wrap: wrap; gap: 16px;
+    }
+    .market-title { font-family: 'Orbitron', sans-serif; font-size: clamp(20px,2.5vw,28px); font-weight: 700; color: var(--cyan); letter-spacing: .06em; }
+    .market-sub { font-size: 14px; color: #8fa5b5; margin-top: 4px; }
+
+    .filter-group { display: flex; gap: 10px; }
+    .filter-btn {
+      font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      background: var(--glass-bg); border: 1px solid var(--glass-border);
+      color: #8fa5b5; padding: 8px 16px; border-radius: 4px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: color var(--t-mid), border-color var(--t-mid), box-shadow var(--t-mid);
+    }
+    .filter-btn:hover { color: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(0,245,255,0.2); }
+    .filter-btn.trending { color: var(--orange); border-color: rgba(255,107,53,0.4); }
+    .filter-btn.trending:hover { box-shadow: 0 0 12px var(--orange-dim); }
+
+    .cards-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; }
+
+    /* Problem cards */
+    .problem-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex; flex-direction: column;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      perspective: 1000px;
+      transition: box-shadow var(--t-mid), border-color var(--t-mid);
+      will-change: transform;
+      position: relative; overflow: hidden;
+    }
+    .problem-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      opacity: 0; transition: opacity var(--t-mid);
+    }
+    .problem-card:hover::before { opacity: 1; }
+    .problem-card:hover { border-color: rgba(0,245,255,0.4); box-shadow: 0 0 30px rgba(0,245,255,0.1); }
+
+    .card-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+      padding: 4px 10px; border-radius: 3px;
+    }
+    .badge-critical { background: rgba(255,107,107,0.12); border: 1px solid rgba(255,107,107,0.4); color: #ff6b6b; }
+    .badge-trending { background: rgba(255,107,53,0.12); border: 1px solid rgba(255,107,53,0.4); color: var(--orange); }
+    .badge-open { background: rgba(0,245,255,0.08); border: 1px solid rgba(0,245,255,0.3); color: var(--cyan); }
+    .badge-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: pulse-dot 2s infinite; }
+
+    .card-bounty { font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 700; color: var(--orange); }
+    .card-title { font-family: 'Orbitron', sans-serif; font-size: 16px; font-weight: 700; color: var(--cyan); margin-bottom: 10px; line-height: 1.3; }
+    .card-desc { font-size: 14px; color: #8fa5b5; flex: 1; line-height: 1.65; margin-bottom: 20px; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(0,245,255,0.1); padding-top: 16px; }
+    .card-location { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
+    .card-arrow { color: var(--cyan); font-size: 20px; opacity: .4; transition: opacity var(--t-fast), transform var(--t-fast); }
+    .problem-card:hover .card-arrow { opacity: 1; transform: translateX(4px); }
+
+    /* ── AI / Heatmap ── */
+    .ai-panel {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      position: relative; overflow: hidden;
+    }
+    .ai-panel::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      animation: scan-line 3s linear infinite;
+    }
+    @keyframes scan-line { 0%{background-position:-100% 0} 100%{background-position:200% 0} }
+
+    .panel-title { font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 700; color: var(--cyan); letter-spacing: .08em; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+
+    .ai-terminal {
+      background: rgba(0,0,0,0.5);
+      border: 1px solid rgba(0,245,255,0.1);
+      border-radius: 6px; padding: 20px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px; color: rgba(0,245,255,0.6);
+      height: 280px; overflow-y: auto; line-height: 1.8;
+    }
+    .ai-terminal .cmd { color: rgba(0,245,255,0.35); }
+    .ai-terminal .result { color: var(--cyan); }
+    .ai-terminal .highlight { color: var(--orange); font-weight: 700; }
+    .type-cursor::after { content: '▌'; animation: blink 1s step-end infinite; color: var(--cyan); }
+    @keyframes blink { 50%{opacity:0} }
+
+    #heatmap-container {
+      height: 300px; border-radius: var(--radius);
+      border: 1px solid rgba(0,245,255,0.2); overflow: hidden;
+    }
+    .leaflet-popup-content-wrapper {
+      background: rgba(8,13,28,0.95)!important;
+      border: 1px solid var(--cyan)!important;
+      color: var(--cyan)!important;
+      font-family: 'Space Mono', monospace!important;
+      border-radius: 4px!important;
+      font-size: 11px!important;
+    }
+    .leaflet-popup-tip { background: rgba(8,13,28,0.95)!important; }
+
+    /* ── Leaderboard ── */
+    .leaderboard-section { background: rgba(6,10,22,0.6); border-top: 1px solid rgba(0,245,255,0.08); }
+
+    .podium-wrap { display: flex; align-items: flex-end; justify-content: center; gap: 12px; height: 280px; }
+    .podium-block {
+      width: 110px; display: flex; flex-direction: column; align-items: center;
+      padding-top: 16px; position: relative;
+      border: 1px solid rgba(0,245,255,0.25);
+      border-bottom: none;
+      background: rgba(0,245,255,0.04);
+      transition: box-shadow var(--t-mid);
+    }
+    .podium-block:hover { box-shadow: 0 0 24px rgba(0,245,255,0.15); }
+    .podium-1 { height: 240px; border-color: rgba(255,215,0,0.4); background: rgba(255,215,0,0.04); border-radius: 6px 6px 0 0; }
+    .podium-2 { height: 170px; border-color: rgba(192,192,192,0.35); background: rgba(192,192,192,0.04); border-radius: 6px 6px 0 0; }
+    .podium-3 { height: 110px; border-color: rgba(205,127,50,0.35); background: rgba(205,127,50,0.04); border-radius: 6px 6px 0 0; }
+    .podium-avatar {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      position: absolute; top: -22px;
+      font-size: 20px;
+    }
+    .podium-1 .podium-avatar { width: 54px; height: 54px; top: -27px; border: 2px solid #FFD700; background: rgba(255,215,0,0.1); box-shadow: 0 0 18px rgba(255,215,0,.35); }
+    .podium-2 .podium-avatar { border: 2px solid #C0C0C0; background: rgba(192,192,192,0.1); }
+    .podium-3 .podium-avatar { border: 2px solid #CD7F32; background: rgba(205,127,50,0.1); }
+    .podium-rank { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 900; color: #fff; margin-top: 28px; }
+    .podium-1 .podium-rank { margin-top: 36px; color: #FFD700; text-shadow: 0 0 12px rgba(255,215,0,.5); }
+    .podium-name { font-family: 'Space Mono', monospace; font-size: 10px; color: #8fa5b5; margin-top: 6px; text-align: center; }
+    .podium-score { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--cyan); margin-top: 4px; font-weight: 700; }
+
+    /* ── Drop Zone ── */
+    .drop-zone {
+      border: 1.5px dashed rgba(0,245,255,0.3);
+      border-radius: var(--radius-lg);
+      padding: 48px 32px; text-align: center; cursor: pointer;
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      position: relative; overflow: hidden;
+      transition: border-color var(--t-mid), background var(--t-mid), box-shadow var(--t-mid);
+    }
+    .drop-zone:hover {
+      border-color: var(--cyan); border-style: solid;
+      background: rgba(0,245,255,0.04);
+      box-shadow: 0 0 28px rgba(0,245,255,0.12);
+    }
+    .drop-zone .upload-icon { font-size: 48px; color: rgba(0,245,255,0.35); display: block; margin-bottom: 12px; transition: color var(--t-mid); }
+    .drop-zone:hover .upload-icon { color: var(--cyan); }
+    .drop-title { font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 700; color: #e2e5ff; margin-bottom: 8px; }
+    .drop-sub { font-family: 'Space Mono', monospace; font-size: 11px; color: #8fa5b5; letter-spacing: .06em; }
+    .drop-progress { margin-top: 20px; height: 2px; background: rgba(0,245,255,0.1); border-radius: 2px; overflow: hidden; display: none; }
+    .drop-zone:hover .drop-progress { display: block; }
+    .drop-progress-bar { height: 100%; background: var(--cyan); width: 40%; animation: progress-scan 1.5s ease-in-out infinite; box-shadow: 0 0 8px var(--cyan); }
+    @keyframes progress-scan { 0%{transform:translateX(-100%)} 100%{transform:translateX(300%)} }
+
+    /* ── Footer ── */
+    footer {
+      background: rgba(4,7,16,0.9);
+      border-top: 1px solid rgba(0,245,255,0.1);
+      padding: 32px clamp(20px,4vw,64px);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;
+    }
+    .footer-logo { font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 900; color: var(--cyan); letter-spacing: .12em; }
+    .footer-links { display: flex; gap: 24px; flex-wrap: wrap; }
+    .footer-link {
+      font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: #8fa5b5; transition: color var(--t-mid); cursor: pointer;
+    }
+    .footer-link:hover { color: var(--cyan); }
+    .footer-copy { font-family: 'Space Mono', monospace; font-size: 10px; color: rgba(143,165,181,.4); letter-spacing: .08em; }
+
+    /* ── Flame animation ── */
+    .flame { color: var(--orange); animation: flicker 1.5s infinite; display: inline-block; }
+    @keyframes flicker { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.7;transform:scale(1.15)} }
+
+    /* ── Framer Motion placeholder for vanilla (we animate via class + CSS) ── */
+    .fm-hidden { opacity: 0; transform: translateY(30px); }
+    .fm-visible { transition: opacity .65s cubic-bezier(.25,.46,.45,.94), transform .65s cubic-bezier(.25,.46,.45,.94); opacity: 1; transform: none; }
+    .fm-delay-1 { transition-delay: .1s; }
+    .fm-delay-2 { transition-delay: .2s; }
+    .fm-delay-3 { transition-delay: .3s; }
+    .fm-delay-4 { transition-delay: .4s; }
+    .fm-delay-5 { transition-delay: .5s; }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .cards-grid { grid-template-columns: 1fr 1fr; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .stat-item:nth-child(2) { border-right: none; }
+      .stat-item:nth-child(3) { border-right: 1px solid rgba(0,245,255,0.1); }
+      .protocol-grid { flex-direction: column; }
+      .protocol-step:not(:last-child) { border-right: 1px solid var(--glass-border); border-bottom: none; }
+      .protocol-step:first-child { border-radius: 8px 8px 0 0; }
+      .protocol-step:last-child { border-radius: 0 0 8px 8px; }
+      .protocol-grid::before { display: none; }
+    }
+    @media (max-width: 640px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .nav-links, .btn-nav { display: none; }
+      .hamburger { display: flex; }
+      .podium-wrap { height: auto; flex-direction: column; align-items: center; }
+      .podium-block { width: 100%; height: auto!important; padding: 20px 16px; }
+      .podium-avatar { position: static; margin: 0 auto 12px; }
+      .podium-rank { margin-top: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms!important; transition-duration: .01ms!important; }
+    }
+
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.72);
+      z-index: 950;
+      opacity: 1;
+    }
+    .modal {
+      position: fixed; inset: 0;
+      z-index: 960;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    .modal.hidden { pointer-events: none; }
+    .modal-card {
+      width: min(760px,100%);
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      border-radius: 24px;
+      padding: 28px;
+      background: rgba(6, 11, 24, 0.95);
+      border: 1px solid rgba(0,245,255,0.16);
+      box-shadow: 0 30px 100px rgba(0,0,0,0.35);
+      pointer-events: auto;
+    }
+    .modal-title { font-family: 'Orbitron', sans-serif; font-size: 1.5rem; margin-bottom: 18px; color: var(--cyan); }
+    .modal-close {
+      position: absolute; top: 18px; right: 18px;
+      border: none; background: none; color: #8fa5b5;
+      font-size: 28px; cursor: pointer;
+    }
+    .form-grid { display: grid; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 8px; }
+    .field label { font-family: 'Space Mono', monospace; font-size: 0.8rem; color: #8fa5b5; text-transform: uppercase; letter-spacing: 0.08em; }
+    .field input, .field select, .field textarea {
+      width: 100%; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 14px 16px;
+      background: rgba(255,255,255,0.04); color: #e2e5ff;
+      font-family: inherit; font-size: 0.95rem;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: none; border-color: var(--cyan); box-shadow: 0 0 24px rgba(0,245,255,0.12);
+    }
+    .form-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+    .toast {
+      position: fixed; right: 24px; bottom: 24px;
+      z-index: 980;
+      padding: 14px 18px; border-radius: 999px;
+      background: rgba(0,245,255,0.12); color: #e2e5ff;
+      border: 1px solid rgba(0,245,255,0.22);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+      font-family: 'Space Mono', monospace; font-size: 0.92rem;
+    }
+    .toast.error { background: rgba(255,107,53,0.12); border-color: rgba(255,107,53,0.28); }
+  </style>
+</head>
+<body>
+
+  <!-- Cursors -->
+  <div id="cursor-ring" aria-hidden="true"></div>
+  <div id="cursor-dot" aria-hidden="true"></div>
+
+  <!-- Mobile nav -->
+  <div class="mobile-nav" id="mobileNav" role="dialog" aria-label="Navigation menu">
+    <button class="mobile-close" id="mobileClose" aria-label="Close menu">×</button>
+    <a class="mobile-nav-link" onclick="closeMobileNav()">COMMAND</a>
+    <a class="mobile-nav-link" onclick="closeMobileNav()">PIPELINE</a>
+    <a class="mobile-nav-link" onclick="closeMobileNav()">MARKET</a>
+    <a class="mobile-nav-link" onclick="closeMobileNav()">ANALYTICS</a>
+    <a class="mobile-nav-link" onclick="closeMobileNav()">LEADERBOARD</a>
+  </div>
+
+  <!-- Nav -->
+  <nav role="navigation" aria-label="Main navigation">
+    <div class="nav-logo">PROBLEM MARKETPLACE</div>
+    <div class="nav-links" role="list">
+      <span class="nav-link" role="listitem" tabindex="0">COMMAND</span>
+      <span class="nav-link" role="listitem" tabindex="0">PIPELINE</span>
+      <span class="nav-link active" role="listitem" tabindex="0">MARKET</span>
+      <span class="nav-link" role="listitem" tabindex="0">ANALYTICS</span>
+      <span class="nav-link" role="listitem" tabindex="0">LEADERBOARD</span>
+      <button class="btn-nav" aria-label="Submit solution">SUBMIT SOLUTION</button>
+    </div>
+    <button class="hamburger" id="hamburgerBtn" aria-label="Open menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </nav>
+
+  <main>
+
+    <!-- Hero -->
+    <section class="hero" aria-label="Hero section">
+      <div id="hero-canvas" aria-hidden="true"></div>
+      <div class="hero-vignette" aria-hidden="true"></div>
+
+      <div class="hero-content" id="heroContent">
+        <div class="hero-badge fm-hidden" id="heroBadge">
+          <span class="hero-badge-dot" aria-hidden="true"></span>
+          Live · 4,200+ Active Problems
+        </div>
+        <h1 class="hero-h1 fm-hidden" id="heroH1">
+          Real Problems.<br/>Real Builders.<br/><span>Real Impact.</span>
+        </h1>
+        <p class="hero-sub fm-hidden" id="heroSub">
+          Post a problem. Submit a solution. Change the world. The decentralized command center for global challenges.
+        </p>
+        <div class="hero-cta fm-hidden" id="heroCta">
+          <button class="btn-primary" id="postProblemBtn" aria-label="Post a problem">
+            <span class="material-symbols-outlined" style="font-size:18px;font-variation-settings:'FILL' 0" aria-hidden="true">add_circle</span>
+            POST A PROBLEM
+          </button>
+          <button class="btn-secondary" aria-label="Explore problems">
+            <span class="material-symbols-outlined" style="font-size:18px;font-variation-settings:'FILL' 0" aria-hidden="true">explore</span>
+            EXPLORE PROBLEMS
+          </button>
+        </div>
+      </div>
+
+      <div class="scroll-indicator" aria-hidden="true">
+        <span>SCROLL</span>
+        <div class="scroll-line"></div>
+      </div>
+    </section>
+
+    <!-- Stats -->
+    <div class="stats-bar" id="statsBar" role="region" aria-label="Platform statistics">
+      <div class="stats-grid" style="max-width:1440px;margin:0 auto;padding:0 clamp(20px,5vw,64px);">
+        <div class="stat-item fm-hidden">
+          <div class="stat-label">Total Problems</div>
+          <div id="statProblems" class="stat-value counter" data-target="4200" aria-live="polite">0</div>
+        </div>
+        <div class="stat-item fm-hidden fm-delay-1">
+          <div class="stat-label">Solutions Proposed</div>
+          <div id="statSolutions" class="stat-value counter" data-target="18700" aria-live="polite">0</div>
+        </div>
+        <div class="stat-item fm-hidden fm-delay-2">
+          <div class="stat-label">Active Innovators</div>
+          <div id="statInnovators" class="stat-value orange counter" data-target="9400" aria-live="polite">0</div>
+        </div>
+        <div class="stat-item fm-hidden fm-delay-3">
+          <div class="stat-label">Rewards Distributed</div>
+          <div class="stat-value gold">₹<span id="statRewardsValue" class="counter" data-target="32" aria-live="polite">0</span>L+</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Protocol Sequence -->
+    <section class="section" aria-labelledby="protocol-heading">
+      <p class="section-title" id="protocol-heading">Protocol Sequence</p>
+      <p class="section-sub">Five steps from problem to deployed solution.</p>
+      <div class="protocol-grid fm-hidden" id="protocolGrid">
+        <div class="protocol-step">
+          <div class="step-num">1</div>
+          <div class="step-title">Identify</div>
+          <div class="step-desc">Post verified local or global issues with supporting data.</div>
+        </div>
+        <div class="protocol-step">
+          <div class="step-num">2</div>
+          <div class="step-title">Fund</div>
+          <div class="step-desc">Stake bounties to attract the best problem solvers.</div>
+        </div>
+        <div class="protocol-step">
+          <div class="step-num">3</div>
+          <div class="step-title">Build</div>
+          <div class="step-desc">Innovators submit technical proposals and prototypes.</div>
+        </div>
+        <div class="protocol-step">
+          <div class="step-num">4</div>
+          <div class="step-title">Validate</div>
+          <div class="step-desc">Community votes and expert panel reviews viability.</div>
+        </div>
+        <div class="protocol-step">
+          <div class="step-num">5</div>
+          <div class="step-title">Deploy</div>
+          <div class="step-desc">Execute solution and distribute rewards on-chain.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Market Grid -->
+    <section class="section market-section" id="market" aria-labelledby="market-heading">
+      <div class="market-header">
+        <div>
+          <div class="market-title" id="market-heading">Active Pipeline</div>
+          <div class="market-sub">High-priority anomalies requiring immediate intervention.</div>
+        </div>
+        <div class="filter-group">
+          <button class="filter-btn" aria-label="Filter problems">
+            <span class="material-symbols-outlined" style="font-size:16px;font-variation-settings:'FILL' 0" aria-hidden="true">filter_list</span>
+            FILTER
+          </button>
+          <button class="filter-btn trending" aria-label="Trending problems">
+            <span class="material-symbols-outlined flame" style="font-size:16px" aria-hidden="true">local_fire_department</span>
+            TRENDING
+          </button>
+        </div>
+      </div>
+
+      <div class="cards-grid" id="cardsGrid">
+        <!-- Card 1 -->
+        <article class="problem-card fm-hidden" tabindex="0" role="article" aria-label="Urban Water Leakage problem">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+            <span class="card-badge badge-critical"><span class="badge-dot" aria-hidden="true"></span> CRITICAL</span>
+            <span class="card-bounty">₹10,000</span>
+          </div>
+          <h3 class="card-title">Urban Water Leakage</h3>
+          <p class="card-desc">Massive unaccounted water loss in Sector 4 underground mains. Predictive models suggest impending structural failure within 72hrs.</p>
+          <div class="card-footer">
+            <span class="card-location">
+              <span class="material-symbols-outlined" style="font-size:15px;font-variation-settings:'FILL' 1" aria-hidden="true">location_on</span>
+              Mumbai
+            </span>
+            <span class="material-symbols-outlined card-arrow" aria-hidden="true">arrow_forward</span>
+          </div>
+        </article>
+
+        <!-- Card 2 -->
+        <article class="problem-card fm-hidden fm-delay-1" tabindex="0" role="article" aria-label="Traffic Gridlock AI problem" style="border-color:rgba(255,107,53,0.3);">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+            <span class="card-badge badge-trending">
+              <span class="material-symbols-outlined flame" style="font-size:12px" aria-hidden="true">local_fire_department</span>
+              TRENDING
+            </span>
+            <span class="card-bounty">₹8,000</span>
+          </div>
+          <h3 class="card-title" style="color:var(--orange);text-shadow:0 0 16px var(--orange-dim);">Traffic Gridlock AI</h3>
+          <p class="card-desc">Dynamic signal timing algorithm using real-time computer vision from existing junction cameras to reduce gridlock by 40%.</p>
+          <div class="card-footer">
+            <span class="card-location" style="color:var(--orange);">
+              <span class="material-symbols-outlined" style="font-size:15px;font-variation-settings:'FILL' 1" aria-hidden="true">location_on</span>
+              Bangalore
+            </span>
+            <span class="material-symbols-outlined" style="color:var(--orange);opacity:.4;font-size:20px;transition:opacity var(--t-fast),transform var(--t-fast);" class="card-arrow" aria-hidden="true">arrow_forward</span>
+          </div>
+        </article>
+
+        <!-- Card 3 -->
+        <article class="problem-card fm-hidden fm-delay-2" tabindex="0" role="article" aria-label="Supply Chain Food Waste problem">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+            <span class="card-badge badge-open"><span class="badge-dot" aria-hidden="true"></span> OPEN</span>
+            <span class="card-bounty">₹5,000</span>
+          </div>
+          <h3 class="card-title">Supply Chain Food Waste</h3>
+          <p class="card-desc">Optimize last-mile delivery routes for perishable goods. Target: reduce spoilage by 15% during peak summer transit cycles.</p>
+          <div class="card-footer">
+            <span class="card-location">
+              <span class="material-symbols-outlined" style="font-size:15px;font-variation-settings:'FILL' 1" aria-hidden="true">location_on</span>
+              Pan-India
+            </span>
+            <span class="material-symbols-outlined card-arrow" aria-hidden="true">arrow_forward</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- AI Analyzer + Heatmap -->
+    <section class="section" style="border-top:1px solid rgba(0,245,255,0.08);" aria-label="AI Analyzer and Heatmap">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;" id="aiHeatmapGrid">
+
+        <div class="ai-panel fm-hidden" role="region" aria-label="Oracle AI Analyzer">
+          <div class="panel-title">
+            <span class="material-symbols-outlined" style="font-size:20px;font-variation-settings:'FILL' 0" aria-hidden="true">memory</span>
+            ORACLE AI ANALYZER
+          </div>
+          <div class="ai-terminal" id="aiTerminal" aria-live="polite" aria-label="AI analysis output">
+            <div class="cmd">&gt; Analyzing 'Urban Water Leakage' anomaly...</div>
+            <div class="cmd">&gt; Cross-referencing IoT sensor network...</div>
+            <div class="cmd">&gt; Running structural stress simulation...</div>
+            <div class="result" id="typewriterText"></div>
+          </div>
+        </div>
+
+        <div class="fm-hidden fm-delay-2" role="region" aria-label="Global problem heatmap">
+          <div class="panel-title" style="font-family:'Orbitron',sans-serif;font-size:15px;font-weight:700;color:var(--cyan);letter-spacing:.08em;margin-bottom:20px;display:flex;align-items:center;gap:10px;">
+            <span class="material-symbols-outlined" style="font-size:20px;font-variation-settings:'FILL' 0" aria-hidden="true">public</span>
+            GLOBAL HEATMAP
+          </div>
+          <div id="heatmap-container" aria-label="Interactive map showing problem locations"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Leaderboard + Submit -->
+    <section class="section leaderboard-section" aria-label="Leaderboard and submission">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start;" id="leaderSubmitGrid">
+
+        <div role="region" aria-labelledby="leaderboard-heading">
+          <div class="section-title" id="leaderboard-heading" style="text-align:left;margin-bottom:40px;">TOP SOLVERS</div>
+          <div class="podium-wrap" aria-label="Top solver podium">
+
+            <!-- Rank 2 -->
+            <div class="podium-block podium-2 fm-hidden fm-delay-1">
+              <div class="podium-avatar" aria-hidden="true">🥈</div>
+              <div class="podium-rank">#2</div>
+              <div class="podium-name">0xTechNinja</div>
+              <div class="podium-score">12 Solved</div>
+            </div>
+            <!-- Rank 1 -->
+            <div class="podium-block podium-1 fm-hidden">
+              <div class="podium-avatar" aria-hidden="true">🏆</div>
+              <div class="podium-rank">#1</div>
+              <div class="podium-name">NeuralNinja</div>
+              <div class="podium-score" style="color:#FFD700;text-shadow:0 0 8px rgba(255,215,0,.4);">18 Solved</div>
+            </div>
+            <!-- Rank 3 -->
+            <div class="podium-block podium-3 fm-hidden fm-delay-2">
+              <div class="podium-avatar" aria-hidden="true">🥉</div>
+              <div class="podium-rank">#3</div>
+              <div class="podium-name">BuildMax</div>
+              <div class="podium-score">9 Solved</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="fm-hidden fm-delay-1" role="region" aria-labelledby="submit-heading">
+          <div class="section-title" id="submit-heading" style="text-align:left;margin-bottom:24px;">SUBMIT PROPOSAL</div>
+          <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload proposal file — drag and drop or click to browse">
+            <span class="material-symbols-outlined upload-icon" aria-hidden="true">cloud_upload</span>
+            <div class="drop-title">Initialize Upload</div>
+            <div class="drop-sub">DRAG ENCRYPTED PAYLOAD HERE OR CLICK TO BROWSE</div>
+            <div class="drop-progress" aria-hidden="true"><div class="drop-progress-bar"></div></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;">
+            <div style="background:rgba(0,245,255,0.04);border:1px solid rgba(0,245,255,0.12);border-radius:6px;padding:14px 16px;">
+              <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8fa5b5;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;">Format</div>
+              <div style="font-family:'Space Mono',monospace;font-size:12px;color:var(--cyan);">PDF / ZIP / MD</div>
+            </div>
+            <div style="background:rgba(0,245,255,0.04);border:1px solid rgba(0,245,255,0.12);border-radius:6px;padding:14px 16px;">
+              <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8fa5b5;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;">Max Size</div>
+              <div style="font-family:'Space Mono',monospace;font-size:12px;color:var(--cyan);">50 MB</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <div class="modal-backdrop hidden" id="modalBackdrop" aria-hidden="true"></div>
+
+  <div class="modal hidden" id="problemModal" role="dialog" aria-modal="true" aria-labelledby="problemModalTitle">
+    <div class="modal-card glass">
+      <button class="modal-close" id="closeProblemModal" aria-label="Close problem form">×</button>
+      <h2 class="modal-title" id="problemModalTitle">Post a Problem</h2>
+      <form id="problemForm" class="form-grid">
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" type="text" required placeholder="Example: Urban water leakage alert" />
+        </div>
+        <div class="field">
+          <label for="category">Category</label>
+          <input id="category" name="category" type="text" required placeholder="Logistics, Energy, Health, etc." />
+        </div>
+        <div class="field">
+          <label for="location">Location</label>
+          <input id="location" name="location" type="text" placeholder="Mumbai, India" />
+        </div>
+        <div class="field">
+          <label for="bountyTarget">Bounty Target</label>
+          <input id="bountyTarget" name="bountyTarget" type="number" min="0" placeholder="10000" />
+        </div>
+        <div class="field">
+          <label for="proposer">Proposed by</label>
+          <input id="proposer" name="proposer" type="text" placeholder="Your name or organization" />
+        </div>
+        <div class="field">
+          <label for="tags">Tags</label>
+          <input id="tags" name="tags" type="text" placeholder="logistics, ai, optimization" />
+        </div>
+        <div class="field" style="grid-column:1 / -1;">
+          <label for="summary">Summary</label>
+          <textarea id="summary" name="summary" rows="5" required placeholder="Describe the problem in detail."></textarea>
+        </div>
+        <div class="form-actions" style="grid-column:1 / -1;justify-content:flex-end;">
+          <button type="button" class="btn-secondary" id="cancelProblemBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Post Problem</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="solutionModal" role="dialog" aria-modal="true" aria-labelledby="solutionModalTitle">
+    <div class="modal-card glass">
+      <button class="modal-close" id="closeSolutionModal" aria-label="Close solution form">×</button>
+      <h2 class="modal-title" id="solutionModalTitle">Submit a Proposal</h2>
+      <form id="solutionForm" class="form-grid">
+        <div class="field">
+          <label for="problemId">Select problem</label>
+          <select id="solutionProblemSelect" name="problemId" required></select>
+        </div>
+        <div class="field">
+          <label for="solver">Solver name</label>
+          <input id="solver" name="solver" type="text" required placeholder="Team or individual" />
+        </div>
+        <div class="field">
+          <label for="titleSolution">Proposal title</label>
+          <input id="titleSolution" name="title" type="text" required placeholder="AI routing network" />
+        </div>
+        <div class="field">
+          <label for="bounty">Bounty requested</label>
+          <input id="bounty" name="bounty" type="number" min="0" placeholder="0" />
+        </div>
+        <div class="field">
+          <label for="score">Estimated score</label>
+          <input id="score" name="score" type="number" min="0" max="100" placeholder="80" />
+        </div>
+        <div class="field" style="grid-column:1 / -1;">
+          <label for="summarySolution">Summary</label>
+          <textarea id="summarySolution" name="summary" rows="5" required placeholder="Explain your approach and impact."></textarea>
+        </div>
+        <div class="form-actions" style="grid-column:1 / -1;justify-content:flex-end;">
+          <button type="button" class="btn-secondary" id="cancelSolutionBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Submit Proposal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <input type="file" id="proposalFileInput" accept=".pdf,.zip,.md" hidden />
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Footer -->
+  <footer role="contentinfo">
+    <div class="footer-logo">PROBLEM MARKETPLACE</div>
+    <nav class="footer-links" aria-label="Footer navigation">
+      <span class="footer-link" tabindex="0">Protocol</span>
+      <span class="footer-link" tabindex="0">Security</span>
+      <span class="footer-link" tabindex="0">Support</span>
+      <span class="footer-link" tabindex="0">Careers</span>
+    </nav>
+    <div class="footer-copy">© 2026 COMMAND CENTER · All systems nominal</div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+  <script crossorigin="" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // ── Motion tokens (from framer-motion skill: spring physics, 150-300ms range) ──
+    const SPRING = { type:'spring', stiffness:300, damping:24 };
+    const EASE_OUT = [.25,.46,.45,.94];
+    const DUR_FAST = .18;
+    const DUR_MID  = .28;
+    const DUR_SLOW = .55;
+    const STAGGER  = .08; // 80ms stagger between items
+
+    // ── Custom Cursor ──
+    const ring = document.getElementById('cursor-ring');
+    const dot  = document.getElementById('cursor-dot');
+    let mx = 0, my = 0, rx = 0, ry = 0;
+
+    document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+
+    // Smooth cursor using RAF (from framer-motion skill: spring-like lerp)
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function animCursor() {
+      rx = lerp(rx, mx, 0.14);
+      ry = lerp(ry, my, 0.14);
+      ring.style.left = rx + 'px';
+      ring.style.top  = ry + 'px';
+      dot.style.left  = mx + 'px';
+      dot.style.top   = my + 'px';
+      requestAnimationFrame(animCursor);
+    }
+    animCursor();
+
+    document.querySelectorAll('a,button,[role="button"],.problem-card,.drop-zone,.nav-link,.footer-link,.filter-btn,.protocol-step,.podium-block').forEach(el => {
+      el.addEventListener('mouseenter', () => document.body.classList.add('cursor-hover'));
+      el.addEventListener('mouseleave', () => document.body.classList.remove('cursor-hover'));
+    });
+
+    // ── Nav scroll shadow + active ──
+    window.addEventListener('scroll', () => {
+      const nav = document.querySelector('nav');
+      nav.style.boxShadow = window.scrollY > 10 ? '0 4px 30px rgba(0,245,255,0.08)' : 'none';
+    }, { passive: true });
+
+    // ── Mobile Nav ──
+    document.getElementById('hamburgerBtn').addEventListener('click', () => {
+      document.getElementById('mobileNav').classList.add('open');
+      document.getElementById('hamburgerBtn').setAttribute('aria-expanded','true');
+    });
+    document.getElementById('mobileClose').addEventListener('click', closeMobileNav);
+    function closeMobileNav() {
+      document.getElementById('mobileNav').classList.remove('open');
+      document.getElementById('hamburgerBtn').setAttribute('aria-expanded','false');
+    }
+
+    // ── 3D Card Tilt (from framer-motion skill: gesture feedback, scale-feedback) ──
+    document.querySelectorAll('.problem-card').forEach(card => {
+      card.addEventListener('mousemove', e => {
+        if (window.innerWidth <= 640) return;
+        const r = card.getBoundingClientRect();
+        const cx = r.width / 2, cy = r.height / 2;
+        const x = e.clientX - r.left - cx;
+        const y = e.clientY - r.top  - cy;
+        const rx = (y / cy) * -8;
+        const ry = (x / cx) *  8;
+        card.style.transform = `perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) scale3d(1.025,1.025,1.025)`;
+        card.style.boxShadow = `${-ry*.7}px ${rx*.7}px 28px rgba(0,245,255,0.12)`;
+      });
+      card.addEventListener('mouseleave', () => {
+        card.style.transform = '';
+        card.style.boxShadow = '';
+      });
+      // tap scale (from framer-motion skill: whileTap scale 0.95)
+      card.addEventListener('mousedown', () => {
+        card.style.transform = 'scale(0.97)';
+        card.style.transition = 'transform 0.12s ease';
+      });
+      card.addEventListener('mouseup', () => {
+        card.style.transform = '';
+        card.style.transition = '';
+      });
+    });
+
+    // ── Button press feedback (whileTap pattern) ──
+    document.querySelectorAll('.btn-primary,.btn-secondary,.btn-nav,.filter-btn').forEach(btn => {
+      btn.addEventListener('mousedown', () => gsap.to(btn, { scale:.95, duration: DUR_FAST, ease:'power2.out' }));
+      btn.addEventListener('mouseup',   () => gsap.to(btn, { scale:1,    duration: DUR_MID,  ease:'elastic.out(1,.5)' }));
+      btn.addEventListener('mouseleave',() => gsap.to(btn, { scale:1,    duration: DUR_MID }));
+    });
+
+    // ── Drop zone hover effect ──
+    const dz = document.getElementById('dropZone');
+    dz.addEventListener('mouseenter', () => gsap.to(dz, { y: -4, duration: DUR_MID, ease:'power2.out' }));
+    dz.addEventListener('mouseleave', () => gsap.to(dz, { y:  0, duration: DUR_MID, ease:'power2.out' }));
+
+    // ── Three.js Hero ──
+    (() => {
+      const container = document.getElementById('hero-canvas');
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.z = 5;
+
+      const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      // Wireframe globe
+      const globeGeo = new THREE.SphereGeometry(2.5, 40, 40);
+      const globeMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, wireframe: true, transparent: true, opacity: .1 });
+      const globe = new THREE.Mesh(globeGeo, globeMat);
+      scene.add(globe);
+
+      // Hotspot pins
+      const pinGeo = new THREE.SphereGeometry(.06, 12, 12);
+      const pinMat = new THREE.MeshBasicMaterial({ color: 0xff6b35 });
+      for (let i = 0; i < 10; i++) {
+        const phi = Math.acos(-1 + (2 * i) / 10);
+        const theta = Math.sqrt(10 * Math.PI) * phi;
+        const pin = new THREE.Mesh(pinGeo, pinMat);
+        pin.position.setFromSphericalCoords(2.52, phi, theta);
+        globe.add(pin);
+      }
+
+      // Orbit ring
+      const ringGeo = new THREE.TorusGeometry(3, .005, 4, 80);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: .25 });
+      const orbitRing = new THREE.Mesh(ringGeo, ringMat);
+      orbitRing.rotation.x = Math.PI / 3;
+      scene.add(orbitRing);
+
+      // Particles
+      const pGeo = new THREE.BufferGeometry();
+      const pCount = 800;
+      const pos = new Float32Array(pCount * 3);
+      for (let i = 0; i < pCount * 3; i++) pos[i] = (Math.random() - .5) * 18;
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pMat = new THREE.PointsMaterial({ size: .018, color: 0x00f5ff, transparent: true, opacity: .35 });
+      const particles = new THREE.Points(pGeo, pMat);
+      scene.add(particles);
+
+      // Mouse parallax
+      let targetRX = 0, targetRY = 0;
+      document.addEventListener('mousemove', e => {
+        targetRX = (e.clientY / window.innerHeight - .5) * .4;
+        targetRY = (e.clientX / window.innerWidth  - .5) * .4;
+      });
+
+      const clock = new THREE.Clock();
+      function tick() {
+        requestAnimationFrame(tick);
+        const t = clock.getElapsedTime();
+        globe.rotation.y += .0015;
+        orbitRing.rotation.z += .003;
+        particles.rotation.y -= .0004;
+
+        // Smooth parallax (lerp = framer-motion useSpring pattern)
+        globe.rotation.x += (targetRX - globe.rotation.x) * .05;
+        camera.position.x += (targetRY * .4 - camera.position.x) * .04;
+
+        // Pulse opacity
+        globeMat.opacity = .08 + Math.sin(t * .8) * .025;
+        renderer.render(scene, camera);
+      }
+      tick();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    })();
+
+    // ── GSAP + ScrollTrigger register ──
+    gsap.registerPlugin(ScrollTrigger);
+
+    // ── Hero entrance (staggerChildren pattern from framer-motion skill) ──
+    gsap.timeline({ delay: .3 })
+      .to('#heroBadge', { opacity:1, y:0, duration: DUR_SLOW, ease:'power3.out' })
+      .to('#heroH1',   { opacity:1, y:0, duration: DUR_SLOW, ease:'power3.out' }, '-=.35')
+      .to('#heroSub',  { opacity:1, y:0, duration: DUR_SLOW, ease:'power3.out' }, '-=.3')
+      .to('#heroCta',  { opacity:1, y:0, duration: DUR_SLOW, ease:'power3.out' }, '-=.25');
+
+    // ── Scroll-reveal observer (useInView pattern) ──
+    function revealOnScroll() {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('fm-visible');
+            io.unobserve(e.target);
+          }
+        });
+      }, { threshold: .1 });
+      document.querySelectorAll('.fm-hidden:not(#heroBadge):not(#heroH1):not(#heroSub):not(#heroCta)').forEach(el => io.observe(el));
+    }
+    revealOnScroll();
+
+    // ── Protocol steps stagger on scroll ──
+    ScrollTrigger.create({
+      trigger: '#protocolGrid',
+      start: 'top 75%',
+      once: true,
+      onEnter: () => {
+        gsap.to('.protocol-step', {
+          opacity: 1, y: 0, rotateX: 0,
+          duration: DUR_SLOW,
+          stagger: STAGGER,
+          ease: 'back.out(1.5)'
+        });
+      }
+    });
+    gsap.set('.protocol-step', { opacity: 0, y: 30, rotateX: 12 });
+
+    // ── Cards stagger ──
+    ScrollTrigger.create({
+      trigger: '#cardsGrid',
+      start: 'top 78%',
+      once: true,
+      onEnter: () => {
+        gsap.to('.problem-card', {
+          opacity:1, y:0,
+          duration: DUR_SLOW,
+          stagger: STAGGER,
+          ease: 'power3.out'
+        });
+      }
+    });
+    gsap.set('.problem-card', { opacity: 0, y: 40 });
+
+    // ── Podium entrance (scale from below, hierarchy-motion pattern) ──
+    ScrollTrigger.create({
+      trigger: '.podium-wrap',
+      start: 'top 80%',
+      once: true,
+      onEnter: () => {
+        gsap.to(['.podium-1','.podium-2','.podium-3'], {
+          opacity:1, y:0, scaleY:1,
+          duration: .65,
+          stagger: { each: .12, from:'center' },
+          ease: 'elastic.out(1,.6)'
+        });
+      }
+    });
+    gsap.set(['.podium-1','.podium-2','.podium-3'], { opacity: 0, y: 30, scaleY: .85, transformOrigin:'bottom center' });
+
+    // ── Counters (triggered on scroll) ──
+    const runCounters = () => {
+      document.querySelectorAll('.counter').forEach(el => {
+        const target = +el.dataset.target;
+        const dur = 2000;
+        const step = target / (dur / 16);
+        let cur = 0;
+        const tick = () => {
+          cur += step;
+          if (cur < target) {
+            el.textContent = Math.ceil(cur).toLocaleString('en-IN');
+            requestAnimationFrame(tick);
+          } else {
+            el.textContent = target.toLocaleString('en-IN') + '+';
+          }
+        };
+        tick();
+      });
+    };
+    ScrollTrigger.create({ trigger:'#statsBar', start:'top 85%', once:true, onEnter: runCounters });
+
+    // ── AI Typewriter (AnimatePresence-style reveal) ──
+    const aiLines = [
+      { type:'result', text:'▸ Confidence: 94.2%' },
+      { type:'result', text:'▸ Root Cause: Aging infrastructure + tectonic micro-stress' },
+      { type:'result', text:'▸ Risk Score: CRITICAL — 72hr window' },
+      { type:'highlight', text:'▸ Action: Deploy valve shutoff sequence immediately' },
+      { type:'result', text:'▸ Recommend: Drone swarm sub-surface mapping' },
+      { type:'highlight', text:'▸ Estimated Bounty Required: ₹10,000' },
+      { type:'result', text:'▸ Matching 3 verified solvers...' },
+    ];
+    let aiDone = false;
+    ScrollTrigger.create({
+      trigger: '#aiTerminal',
+      start: 'top 80%',
+      once: true,
+      onEnter: () => {
+        if (aiDone) return;
+        aiDone = true;
+        const el = document.getElementById('typewriterText');
+        let li = 0;
+        function nextLine() {
+          if (li >= aiLines.length) return;
+          const { type, text } = aiLines[li++];
+          const span = document.createElement('div');
+          span.className = type;
+          span.style.opacity = '0';
+          el.appendChild(span);
+          gsap.to(span, { opacity:1, duration: .25, ease:'power2.out' });
+          let ci = 0;
+          function typeChar() {
+            if (ci < text.length) {
+              span.textContent += text[ci++];
+              setTimeout(typeChar, 22);
+            } else {
+              setTimeout(nextLine, 180);
+            }
+          }
+          typeChar();
+        }
+        setTimeout(nextLine, 600);
+      }
+    });
+
+    // ── Leaflet Map ──
+    ScrollTrigger.create({
+      trigger: '#heatmap-container',
+      start: 'top 90%',
+      once: true,
+      onEnter: () => {
+        const map = L.map('heatmap-container', { zoomControl:false, attributionControl:false }).setView([20.5937, 78.9629], 4);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains:'abcd', maxZoom:19 }).addTo(map);
+        const mkIcon = c => L.divIcon({
+          className:'',
+          html:`<div style="width:14px;height:14px;border-radius:50%;background:${c};box-shadow:0 0 14px ${c};border:1.5px solid rgba(255,255,255,.3);animation:pulse-dot 2s infinite;"></div>`,
+          iconSize:[14,14], iconAnchor:[7,7]
+        });
+        [
+          { ll:[19.076,72.8777], c:'#00f5ff', t:'<b>Mumbai</b><br/>34 problems · ₹1.2L' },
+          { ll:[12.9716,77.5946], c:'#ff6b35', t:'<b>Bangalore</b><br/>42 problems · ₹2.1L' },
+          { ll:[28.6139,77.209],  c:'#00ff88', t:'<b>Delhi</b><br/>28 problems · ₹90K' },
+        ].forEach(m => L.marker(m.ll, { icon: mkIcon(m.c) }).addTo(map).bindPopup(m.t, { closeButton:false }));
+        setTimeout(() => map.invalidateSize(), 400);
+      }
+    });
+
+    // ── Nav link hover ripple (scale-feedback pattern) ──
+    document.querySelectorAll('.nav-link').forEach(link => {
+      link.addEventListener('mouseenter', () => gsap.to(link, { y:-2, duration: DUR_FAST, ease:'power2.out' }));
+      link.addEventListener('mouseleave', () => gsap.to(link, { y: 0, duration: DUR_MID, ease:'power2.out' }));
+    });
+
+    // ── Protocol step border trace animation ──
+    document.querySelectorAll('.protocol-step').forEach((step, i) => {
+      step.addEventListener('mouseenter', () => {
+        gsap.to(step, { borderColor:'rgba(0,245,255,0.7)', boxShadow:'0 0 28px rgba(0,245,255,0.15)', duration: DUR_MID, ease:'power2.out' });
+      });
+      step.addEventListener('mouseleave', () => {
+        const isLast = i === 4;
+        gsap.to(step, { borderColor: isLast ? 'rgba(255,107,53,0.35)' : 'rgba(0,245,255,0.18)', boxShadow:'none', duration: DUR_MID });
+      });
+    });
+
+    // ── Parallax on scroll for hero canvas ──
+    gsap.to('#hero-canvas', {
+      y: '20%',
+      ease: 'none',
+      scrollTrigger: { trigger:'.hero', start:'top top', end:'bottom top', scrub:1 }
+    });
+
+    const API_BASE = window.location.protocol.startsWith('http') ? window.location.origin : 'http://localhost:4000';
+    let problemsCache = [];
+    let selectedProblemId = null;
+
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const problemModal = document.getElementById('problemModal');
+    const solutionModal = document.getElementById('solutionModal');
+    const problemForm = document.getElementById('problemForm');
+    const solutionForm = document.getElementById('solutionForm');
+    const solutionProblemSelect = document.getElementById('solutionProblemSelect');
+    const proposalFileInput = document.getElementById('proposalFileInput');
+    const dropTitleText = document.querySelector('.drop-title');
+    const dropSubText = document.querySelector('.drop-sub');
+    const toast = document.getElementById('toast');
+    const postProblemBtn = document.getElementById('postProblemBtn');
+    const submitSolutionBtn = document.querySelector('.btn-nav');
+    const exploreProblemsBtn = document.querySelector('.btn-secondary');
+    const cardsGridEl = document.getElementById('cardsGrid');
+    const statProblems = document.getElementById('statProblems');
+    const statSolutions = document.getElementById('statSolutions');
+    const statInnovators = document.getElementById('statInnovators');
+    const statRewardsValue = document.getElementById('statRewardsValue');
+    const podiumBlocks = [
+      document.querySelector('.podium-1'),
+      document.querySelector('.podium-2'),
+      document.querySelector('.podium-3')
+    ];
+
+    const setActiveModal = (modal) => {
+      if (modal) {
+        modalBackdrop.classList.remove('hidden');
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      } else {
+        modalBackdrop.classList.add('hidden');
+        [problemModal, solutionModal].forEach(m => m.classList.add('hidden'));
+        document.body.style.overflow = '';
+      }
+    };
+
+    const showToast = (message, variant = 'success') => {
+      toast.textContent = message;
+      toast.className = `toast ${variant}`;
+      toast.classList.remove('hidden');
+      window.setTimeout(() => toast.classList.add('hidden'), 3200);
+    };
+
+    const apiGet = async (path) => {
+      const res = await fetch(`${API_BASE}${path}`);
+      if (!res.ok) throw new Error('Unable to fetch data');
+      return res.json();
+    };
+
+    const apiPost = async (path, body) => {
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || 'Request failed');
+      }
+      return res.json();
+    };
+
+    const createProblemCard = (problem) => {
+      const card = document.createElement('article');
+      card.className = 'problem-card fm-hidden';
+      card.tabIndex = 0;
+      card.setAttribute('role', 'article');
+      card.setAttribute('aria-label', problem.title);
+      card.dataset.id = problem.id;
+
+      const badgeLevel = problem.status === 'critical' ? 'badge-critical' : problem.status === 'open' ? 'badge-open' : 'badge-trending';
+      const badgeText = problem.status === 'critical' ? 'CRITICAL' : problem.status === 'open' ? 'OPEN' : 'TRENDING';
+
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+          <span class="card-badge ${badgeLevel}"><span class="badge-dot" aria-hidden="true"></span> ${badgeText}</span>
+          <span class="card-bounty">₹${Number(problem.currentBounty || 0).toLocaleString('en-IN')}</span>
+        </div>
+        <h3 class="card-title">${problem.title}</h3>
+        <p class="card-desc">${problem.summary}</p>
+        <div class="card-footer">
+          <span class="card-location"><span class="material-symbols-outlined" style="font-size:15px;font-variation-settings:'FILL' 1" aria-hidden="true">location_on</span>${problem.location || 'Remote'}</span>
+          <span class="material-symbols-outlined card-arrow" aria-hidden="true">arrow_forward</span>
+        </div>
+      `;
+
+      const openSolution = () => openSolutionModal(problem.id);
+      card.addEventListener('click', openSolution);
+      card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') openSolution(); });
+      return card;
+    };
+
+    const attachCardInteractions = () => {
+      document.querySelectorAll('.problem-card').forEach(card => {
+        card.addEventListener('mousemove', e => {
+          if (window.innerWidth <= 640) return;
+          const r = card.getBoundingClientRect();
+          const cx = r.width / 2, cy = r.height / 2;
+          const x = e.clientX - r.left - cx;
+          const y = e.clientY - r.top - cy;
+          const rx = (y / cy) * -8;
+          const ry = (x / cx) * 8;
+          card.style.transform = `perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) scale3d(1.025,1.025,1.025)`;
+          card.style.boxShadow = `${-ry*.7}px ${rx*.7}px 28px rgba(0,245,255,0.12)`;
+        });
+        card.addEventListener('mouseleave', () => {
+          card.style.transform = '';
+          card.style.boxShadow = '';
+        });
+        card.addEventListener('mousedown', () => {
+          card.style.transform = 'scale(0.97)';
+          card.style.transition = 'transform 0.12s ease';
+        });
+        card.addEventListener('mouseup', () => {
+          card.style.transform = '';
+          card.style.transition = '';
+        });
+      });
+    };
+
+    const renderProblems = (problems) => {
+      problemsCache = problems;
+      cardsGridEl.innerHTML = '';
+      problems.forEach(problem => cardsGridEl.appendChild(createProblemCard(problem)));
+      attachCardInteractions();
+      gsap.set('.problem-card', { opacity: 0, y: 40 });
+      gsap.to('.problem-card', { opacity: 1, y: 0, duration: DUR_SLOW, stagger: STAGGER, ease: 'power3.out' });
+      if (ScrollTrigger && ScrollTrigger.refresh) ScrollTrigger.refresh();
+    };
+
+    const renderStats = (stats) => {
+      statProblems.dataset.target = stats.totalProblems || 0;
+      statSolutions.dataset.target = stats.totalSolutions || 0;
+      statInnovators.dataset.target = stats.activeSolvers || 0;
+      statRewardsValue.dataset.target = Math.round((stats.totalBounty || 0) / 100000);
+      runCounters();
+    };
+
+    const renderLeaderboard = (entries) => {
+      const topThree = entries.slice(0, 3);
+      podiumBlocks.forEach((block, idx) => {
+        const row = topThree[idx];
+        const name = row ? row.solver : idx === 0 ? 'NeuralNinja' : idx === 1 ? '0xTechNinja' : 'BuildMax';
+        const score = row ? `${row.solutions} Solved · ₹${row.totalBounty.toLocaleString('en-IN')}` : idx === 0 ? '18 Solved' : idx === 1 ? '12 Solved' : '9 Solved';
+        block.querySelector('.podium-name').textContent = name;
+        block.querySelector('.podium-score').textContent = score;
+      });
+    };
+
+    const populateSolutionSelect = () => {
+      solutionProblemSelect.innerHTML = '';
+      problemsCache.forEach(problem => {
+        const option = document.createElement('option');
+        option.value = problem.id;
+        option.textContent = `${problem.title} — ${problem.location || 'Remote'}`;
+        solutionProblemSelect.appendChild(option);
+      });
+      if (selectedProblemId && [...solutionProblemSelect.options].some(opt => opt.value === selectedProblemId)) {
+        solutionProblemSelect.value = selectedProblemId;
+      }
+    };
+
+    const openProblemSubmitModal = () => {
+      problemForm.reset();
+      setActiveModal(problemModal);
+    };
+
+    const openSolutionModal = (problemId) => {
+      if (problemId) selectedProblemId = problemId;
+      if (!selectedProblemId && problemsCache.length) selectedProblemId = problemsCache[0].id;
+      populateSolutionSelect();
+      solutionProblemSelect.value = selectedProblemId;
+      setActiveModal(solutionModal);
+    };
+
+    const refreshDashboard = async () => {
+      try {
+        const [problems, stats, leaderboard] = await Promise.all([
+          apiGet('/api/problems'),
+          apiGet('/api/stats'),
+          apiGet('/api/leaderboard')
+        ]);
+        renderProblems(problems);
+        renderStats(stats);
+        renderLeaderboard(leaderboard);
+      } catch (error) {
+        console.error(error);
+        showToast(error.message || 'Unable to refresh data', 'error');
+      }
+    };
+
+    postProblemBtn.addEventListener('click', openProblemSubmitModal);
+    submitSolutionBtn.addEventListener('click', () => openSolutionModal());
+    exploreProblemsBtn.addEventListener('click', () => document.getElementById('market').scrollIntoView({ behavior: 'smooth' }));
+
+    modalBackdrop.addEventListener('click', () => setActiveModal(null));
+    document.getElementById('closeProblemModal').addEventListener('click', () => setActiveModal(null));
+    document.getElementById('closeSolutionModal').addEventListener('click', () => setActiveModal(null));
+    document.getElementById('cancelProblemBtn').addEventListener('click', () => setActiveModal(null));
+    document.getElementById('cancelSolutionBtn').addEventListener('click', () => setActiveModal(null));
+
+    problemForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = new FormData(problemForm);
+      try {
+        await apiPost('/api/problems', {
+          title: form.get('title'),
+          category: form.get('category'),
+          summary: form.get('summary'),
+          location: form.get('location'),
+          bountyTarget: form.get('bountyTarget'),
+          proposer: form.get('proposer'),
+          tags: form.get('tags').split(',').map(value => value.trim()).filter(Boolean)
+        });
+        setActiveModal(null);
+        refreshDashboard();
+        showToast('Problem posted successfully');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    });
+
+    solutionForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = new FormData(solutionForm);
+      const file = proposalFileInput.files[0];
+      try {
+        await apiPost(`/api/problems/${form.get('problemId')}/solutions`, {
+          solver: form.get('solver'),
+          title: form.get('title'),
+          summary: form.get('summary') + (file ? ` (Attached: ${file.name})` : ''),
+          score: form.get('score'),
+          bountyAwarded: form.get('bounty')
+        });
+        setActiveModal(null);
+        refreshDashboard();
+        showToast('Proposal submitted successfully');
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
+    });
+
+    proposalFileInput.addEventListener('change', () => {
+      const file = proposalFileInput.files[0];
+      if (file) {
+        dropTitleText.textContent = `Selected file: ${file.name}`;
+        dropSubText.textContent = 'Ready to attach with your proposal.';
+      } else {
+        dropTitleText.textContent = 'Initialize Upload';
+        dropSubText.textContent = 'DRAG ENCRYPTED PAYLOAD HERE OR CLICK TO BROWSE';
+      }
+    });
+
+    document.getElementById('dropZone').addEventListener('click', () => proposalFileInput.click());
+    document.getElementById('dropZone').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        proposalFileInput.click();
+      }
+    });
+
+    refreshDashboard();
+
+  </script>
+</body>
+</html>

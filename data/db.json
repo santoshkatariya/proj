@@ -1,0 +1,29 @@
+{
+  "problems": [
+    {
+      "id": "placeholder-problem-1",
+      "title": "Optimize last-mile delivery routes for perishable goods",
+      "category": "Logistics",
+      "summary": "Reduce spoilage by 15% during peak summer transit cycles with route intelligence.",
+      "location": "Mumbai, India",
+      "bountyTarget": 120000,
+      "currentBounty": 45000,
+      "status": "open",
+      "proposer": "Global Command Center",
+      "tags": ["logistics", "supply chain", "optimization"],
+      "postedAt": "2026-06-01T10:00:00.000Z"
+    }
+  ],
+  "solutions": [
+    {
+      "id": "placeholder-solution-1",
+      "problemId": "placeholder-problem-1",
+      "solver": "Asha Innovations",
+      "title": "AI-driven route prediction network",
+      "summary": "Hybrid vehicle routing with temperature-aware heuristics and live traffic feed integration.",
+      "submittedAt": "2026-06-02T14:30:00.000Z",
+      "score": 89,
+      "bountyAwarded": 0
+    }
+  ]
+}
